@@ -119,6 +119,11 @@ function getPosterSrc(videoSrc: string) {
   return `/videos/posters/${filename}.webp`;
 }
 
+function getPreviewSrc(videoSrc: string) {
+  const filename = videoSrc.split("/").pop() ?? "";
+  return `/videos/previews/${filename}`;
+}
+
 // Inline cinema stage player for the Featured AI Film (theme-adaptive Light/Dark)
 function FeaturedFilmStage({
   src,
@@ -395,43 +400,40 @@ function FeaturedFilmStage({
   );
 }
 
-// Instant WebP poster thumbnail; mounts a single hover preview video only when hovered on desktop
+// Instant WebP poster + lightweight 360p muted loop preview autoplaying when in viewport
 function LazyVideoThumb({ src, onClick }: { src: string; onClick: () => void }) {
-  const [showPreview, setShowPreview] = useState(false);
-  const [previewReady, setPreviewReady] = useState(false);
-  const hoverTimerRef = useRef<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
   const poster = getPosterSrc(src);
+  const previewSrc = getPreviewSrc(src);
 
   useEffect(() => {
-    return () => {
-      if (hoverTimerRef.current !== null) {
-        window.clearTimeout(hoverTimerRef.current);
-      }
-    };
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsVisible(entry.isIntersecting),
+      { rootMargin: "120px", threshold: 0.05 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
-  const handleMouseEnter = () => {
-    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
-    hoverTimerRef.current = window.setTimeout(() => {
-      setShowPreview(true);
-    }, 180);
-  };
-
-  const handleMouseLeave = () => {
-    if (hoverTimerRef.current !== null) {
-      window.clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (isVisible) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
     }
-    setShowPreview(false);
-    setPreviewReady(false);
-  };
+  }, [isVisible]);
 
   return (
     <div
+      ref={containerRef}
       className="relative w-full h-full bg-[#141210]"
       onClick={onClick}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -441,9 +443,11 @@ function LazyVideoThumb({ src, onClick }: { src: string; onClick: () => void }) 
         decoding="async"
         className="w-full h-full object-cover"
       />
-      {showPreview && (
+      {isVisible && (
         <video
-          src={src}
+          ref={videoRef}
+          src={previewSrc}
+          poster={poster}
           autoPlay
           muted
           loop
@@ -451,10 +455,7 @@ function LazyVideoThumb({ src, onClick }: { src: string; onClick: () => void }) 
           preload="auto"
           controlsList="nodownload nofullscreen noremoteplayback"
           disablePictureInPicture
-          onPlaying={() => setPreviewReady(true)}
-          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
-            previewReady ? "opacity-100" : "opacity-0"
-          }`}
+          className="absolute inset-0 w-full h-full object-cover"
         />
       )}
     </div>
