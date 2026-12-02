@@ -133,7 +133,6 @@ function FeaturedFilmStage({
   const [progress, setProgress] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(96);
-  const [hasLoaded, setHasLoaded] = useState(false);
 
   // Auto-pause when scrolled out of view; resume when scrolled back unless manually paused
   useEffect(() => {
@@ -238,7 +237,7 @@ function FeaturedFilmStage({
           muted={isMuted}
           loop
           playsInline
-          preload="metadata"
+          preload="auto"
           controlsList="nodownload nofullscreen noremoteplayback"
           disablePictureInPicture
           onLoadedMetadata={(e) => {
@@ -246,7 +245,6 @@ function FeaturedFilmStage({
             if (v.duration) setDuration(v.duration);
           }}
           onLoadedData={() => {
-            setHasLoaded(true);
             const v = videoRef.current;
             if (v && resumeTimeRef.current !== null) {
               try {
@@ -270,10 +268,6 @@ function FeaturedFilmStage({
           }}
           className="w-full h-full object-cover"
         />
-
-        {!hasLoaded && (
-          <div className="absolute inset-0 bg-bg2 animate-pulse" />
-        )}
 
         {/* Center Play/Sound Prompt (never covers header/footer bars) */}
         <div
