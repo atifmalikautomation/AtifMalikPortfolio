@@ -114,6 +114,11 @@ function formatTime(sec: number) {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+function getPosterSrc(videoSrc: string) {
+  const filename = videoSrc.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "";
+  return `/videos/posters/${filename}.webp`;
+}
+
 // Inline cinema stage player for the Featured AI Film (theme-adaptive Light/Dark)
 function FeaturedFilmStage({
   src,
@@ -233,6 +238,7 @@ function FeaturedFilmStage({
         <video
           ref={videoRef}
           src={src}
+          poster={getPosterSrc(src)}
           autoPlay
           muted={isMuted}
           loop
@@ -389,64 +395,67 @@ function FeaturedFilmStage({
   );
 }
 
-// Lazy video: only loads when near viewport
+// Instant WebP poster thumbnail; mounts a single hover preview video only when hovered on desktop
 function LazyVideoThumb({ src, onClick }: { src: string; onClick: () => void }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [isNear, setIsNear] = useState(false);
-  const [isVisible, setIsVisible] = useState(false);
-  const [hasLoaded, setHasLoaded] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [previewReady, setPreviewReady] = useState(false);
+  const hoverTimerRef = useRef<number | null>(null);
+  const poster = getPosterSrc(src);
 
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const nearObserver = new IntersectionObserver(
-      ([entry]) => setIsNear(entry.isIntersecting),
-      { rootMargin: "200px" }
-    );
-    nearObserver.observe(el);
-    return () => nearObserver.disconnect();
+    return () => {
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
+      }
+    };
   }, []);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const visObserver = new IntersectionObserver(
-      ([entry]) => setIsVisible(entry.isIntersecting),
-      { threshold: 0.2 }
-    );
-    visObserver.observe(el);
-    return () => visObserver.disconnect();
-  }, []);
+  const handleMouseEnter = () => {
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      setShowPreview(true);
+    }, 180);
+  };
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (isVisible && isNear) {
-      video.play().catch(() => {});
-    } else {
-      video.pause();
+  const handleMouseLeave = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
     }
-  }, [isVisible, isNear]);
+    setShowPreview(false);
+    setPreviewReady(false);
+  };
 
   return (
-    <div ref={containerRef} className="w-full h-full" onClick={onClick}>
-      {isNear ? (
+    <div
+      className="relative w-full h-full bg-[#141210]"
+      onClick={onClick}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={poster}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="w-full h-full object-cover"
+      />
+      {showPreview && (
         <video
-          ref={videoRef}
           src={src}
+          autoPlay
           muted
           loop
           playsInline
-          preload="metadata"
+          preload="auto"
           controlsList="nodownload nofullscreen noremoteplayback"
           disablePictureInPicture
-          onLoadedData={() => setHasLoaded(true)}
-          className="w-full h-full object-cover"
+          onPlaying={() => setPreviewReady(true)}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+            previewReady ? "opacity-100" : "opacity-0"
+          }`}
         />
-      ) : null}
-      {!hasLoaded && (
-        <div className="absolute inset-0 bg-gradient-to-b from-[#1a1a2e] to-[#16213e] animate-pulse" />
       )}
     </div>
   );
@@ -737,17 +746,10 @@ export default function VideosPage() {
         {/* Short-Form Reels, Product Videos & Ad Creatives */}
         {showReelsGrid && (
           <section id="reels" className="max-w-7xl mx-auto px-5 scroll-mt-24">
-            <motion.div
-              layout
-              className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"
-            >
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
               {filteredReels.map((reel, i) => (
-                <motion.div
-                  layout
+                <div
                   key={reel.id}
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: Math.min(i * 0.03, 0.25) }}
                   className="group cursor-pointer"
                 >
                   <div className="video-protected aspect-[9/16] rounded-2xl border border-bd overflow-hidden relative bg-black shadow-md group-hover:-translate-y-1 group-hover:border-pink/60 group-hover:shadow-xl transition-all duration-200">
@@ -777,9 +779,9 @@ export default function VideosPage() {
                       </span>
                     </div>
                   </div>
-                </motion.div>
+                </div>
               ))}
-            </motion.div>
+            </div>
           </section>
         )}
 
@@ -944,6 +946,7 @@ export default function VideosPage() {
                 <video
                   ref={modalVideoRef}
                   src={activeModalSrc}
+                  poster={getPosterSrc(activeModalSrc)}
                   autoPlay
                   loop
                   muted={muted}
